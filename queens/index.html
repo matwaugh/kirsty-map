@@ -2589,330 +2589,112 @@ function isCentreAxis(
    satisfy the total.
 */
 
-function generateSymmetricalCrownLayout(
-  count
-) {
+function generateSymmetricalCrownLayout(count) {
 
-  /*
-     Grow width with Queen count. Keep an odd number of columns
-     so there is always a true centre axis.
-  */
+  const growth = Math.sqrt(Math.max(count, 231) / 231);
 
-  const growth =
-    Math.sqrt(
-      Math.max(
-        count,
-        231
-      ) / 231
-    );
+  let columns = Math.max(23, Math.round(23 * growth));
 
+  if (columns % 2 === 0) columns++;
+  if (count <= 245) columns = 23;
 
-  let columns =
-    Math.max(
-      23,
-      Math.round(
-        23 * growth
-      )
-    );
+  const centre = Math.floor(columns / 2);
 
+  // Scale the crown peaks without leaving empty columns.
+  const top = referenceCrownRows.slice(0, 7).map(def => {
 
-  if (
-    columns % 2 === 0
-  ) {
-    columns++;
+    const occupied = [];
+
+    for (let col = 0; col < centre; col++) {
+
+      const referenceCol =
+        Math.round(col * 10 / (centre - 1));
+
+      if (def.left.includes(referenceCol)) {
+        occupied.push(col, columns - 1 - col);
+      }
+    }
+
+    if (def.centre) occupied.push(centre);
+
+    return occupied.sort((a, b) => a - b);
+  });
+
+  // Grow vertically as well as horizontally.
+  const topCount =
+    top.reduce((sum, row) => sum + row.length, 0);
+
+  const bodyRows =
+    Math.max(8, Math.ceil((count - topCount) / columns));
+
+  const rows = top.concat(
+    Array.from({ length: bodyRows }, () =>
+      Array.from({ length: columns }, (_, col) => col)
+    )
+  );
+
+  let excess =
+    rows.reduce((sum, row) => sum + row.length, 0) - count;
+
+  // Preserve symmetry when removing an odd number.
+  if (excess % 2) {
+
+    rows[rows.length - 1] =
+      rows[rows.length - 1].filter(col => col !== centre);
+
+    excess--;
   }
 
+  // Trim mirrored pairs from the lower corners.
+  const pairs = [];
 
-  while (true) {
+  for (let r = 7; r < rows.length; r++) {
 
-    const allPositions =
-      generateBaseSymmetricalPositions(
-        columns
-      );
+    for (let col = 0; col < centre; col++) {
 
-
-    /*
-       If the scaled reference cannot hold enough Queens,
-       widen it and retry.
-    */
-
-    if (
-      allPositions.length < count
-    ) {
-
-      columns += 2;
-      continue;
+      pairs.push({
+        r,
+        col,
+        mirror: columns - 1 - col,
+        priority: count <= 245
+          ? r * columns - col
+          : r + 3 * (centre - col) / centre
+      });
 
     }
-
-
-    let positions =
-      allPositions.slice();
-
-
-    /*
-       Work in mirrored groups.
-    */
-
-    const groups =
-      new Map();
-
-
-    positions.forEach(
-      position => {
-
-        const key =
-          symmetryKey(
-            position,
-            columns
-          );
-
-
-        if (
-          !groups.has(key)
-        ) {
-
-          groups.set(
-            key,
-            []
-          );
-
-        }
-
-
-        groups.get(key)
-          .push(
-            position
-          );
-
-      }
-    );
-
-
-    /*
-       Candidate mirrored pairs to remove first:
-       - lower body before peaks
-       - farther from the centre before nearer cells
-    */
-
-    const pairGroups =
-      Array.from(
-        groups.values()
-      )
-        .filter(
-          group =>
-            group.length === 2
-        )
-        .sort(
-          (a, b) => {
-
-            const ay =
-              Math.max(
-                a[0].y,
-                a[1].y
-              );
-
-
-            const by =
-              Math.max(
-                b[0].y,
-                b[1].y
-              );
-
-
-            const ad =
-              Math.max(
-                Math.abs(
-                  a[0].x -
-                  0.5
-                ),
-
-                Math.abs(
-                  a[1].x -
-                  0.5
-                )
-              );
-
-
-            const bd =
-              Math.max(
-                Math.abs(
-                  b[0].x -
-                  0.5
-                ),
-
-                Math.abs(
-                  b[1].x -
-                  0.5
-                )
-              );
-
-
-            /*
-               Prefer removing:
-               1) lower rows
-               2) outermost pairs
-            */
-
-            if (
-              ay !== by
-            ) {
-              return by - ay;
-            }
-
-
-            return bd - ad;
-
-          }
-        );
-
-
-    const centreGroups =
-      Array.from(
-        groups.values()
-      )
-        .filter(
-          group =>
-            group.length === 1 &&
-            isCentreAxis(
-              group[0],
-              columns
-            )
-        )
-        .sort(
-          (a, b) =>
-            b[0].y -
-            a[0].y
-        );
-
-
-    let excess =
-      positions.length -
-      count;
-
-
-    /*
-       Odd-number correction must come from a centre-axis cell.
-    */
-
-    if (
-      excess % 2 === 1
-    ) {
-
-      const centreToRemove =
-        centreGroups.find(
-          group => {
-
-            /*
-               Protect the top centre tip wherever possible.
-            */
-
-            return (
-              group[0].row >
-              0
-            );
-
-          }
-        );
-
-
-      if (
-        centreToRemove
-      ) {
-
-        const target =
-          centreToRemove[0];
-
-
-        positions =
-          positions.filter(
-            position =>
-              !(
-                position.row ===
-                  target.row &&
-                position.column ===
-                  target.column
-              )
-          );
-
-
-        excess--;
-
-      }
-
-    }
-
-
-    /*
-       Remove mirrored pairs only.
-    */
-
-    for (
-      const pair of pairGroups
-    ) {
-
-      if (
-        excess <= 0
-      ) {
-        break;
-      }
-
-
-      if (
-        excess < 2
-      ) {
-        break;
-      }
-
-
-      const keysToRemove =
-        new Set(
-          pair.map(
-            position =>
-              `${position.row}-${position.column}`
-          )
-        );
-
-
-      positions =
-        positions.filter(
-          position =>
-            !keysToRemove.has(
-              `${position.row}-${position.column}`
-            )
-        );
-
-
-      excess -= 2;
-
-    }
-
-
-    if (
-      positions.length === count
-    ) {
-
-      return {
-
-        columns: columns,
-        rows:
-          referenceCrownRows.length,
-        positions: positions
-
-      };
-
-    }
-
-
-    /*
-       If exact symmetry cannot be achieved at this width,
-       widen the crown and retry.
-    */
-
-    columns += 2;
-
   }
 
+  pairs.sort((a, b) => b.priority - a.priority);
+
+  for (const { r, col, mirror } of pairs) {
+
+    if (excess < 2) break;
+
+    rows[r] = rows[r].filter(
+      c => c !== col && c !== mirror
+    );
+
+    excess -= 2;
+  }
+
+  while (rows.length && !rows[rows.length - 1].length) {
+    rows.pop();
+  }
+
+  const positions = rows.flatMap((row, r) =>
+    row.map(column => ({
+      row: r,
+      column,
+      x: column / (columns - 1),
+      y: rows.length > 1 ? r / (rows.length - 1) : 0.5
+    }))
+  );
+
+  return {
+    columns,
+    rows: rows.length,
+    positions
+  };
 }
 
 
